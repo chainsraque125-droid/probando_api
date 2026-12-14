@@ -1,5 +1,6 @@
 fastapi
 uvicorn
-numpy
 pydantic
-mysql-connector-python
+python-dotenv
+PyJWT
+requests
