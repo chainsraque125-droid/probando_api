@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Correlación</title>
+</head>
+<body>
+
+  <h1>Calculadora de correlación</h1>
+  <p>Escribe los datos separados por comas. Ejemplo: 2, 4, 5, 7, 9</p>
+
+  <form action="/calcular" method="post">
+
+    <p>
+      <label for="metodo">Método</label><br>
+      <select name="metodo" id="metodo">
+        <option value="spearman">Spearman</option>
+        <option value="kendall">Kendall</option>
+      </select>
+    </p>
+
+    <p>
+      <label for="variable_x">Variable X</label><br>
+      <textarea name="variable_x" id="variable_x" rows="3" cols="40">2, 4, 5, 7, 9, 10, 12</textarea>
+    </p>
+
+    <p>
+      <label for="variable_y">Variable Y</label><br>
+      <textarea name="variable_y" id="variable_y" rows="3" cols="40">1, 3, 6, 6, 8, 11, 13</textarea>
+    </p>
+
+    <p>
+      <label for="alfa">Nivel de significancia (alfa)</label><br>
+      <input type="text" name="alfa" id="alfa" value="0.05">
+    </p>
+
+    <p><button type="submit">Calcular</button></p>
+
+  </form>
+
+  <p><a href="/docs">Documentación de la API</a></p>
+
+</body>
+</html>
