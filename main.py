@@ -8,7 +8,7 @@ from pathlib import Path
 import mysql.connector
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
  
@@ -144,6 +144,19 @@ def pagina(contenido):
     )
 
 
+def html_resultado(r):
+    return (
+        "<h1>Resultado</h1>"
+        f"<p>Método: {escape(r['metodo'])}</p>"
+        f"<p>Observaciones (n): {r['n']}</p>"
+        f"<p>Coeficiente: {r['coeficiente']}</p>"
+        f"<p>p-valor: {r['p_valor']}</p>"
+        f"<p>Alfa: {r['alfa']}</p>"
+        f"<p>Significativo: {'Sí' if r['significativo'] else 'No'}</p>"
+        f"<p>Conclusión: {escape(r['conclusion'])}</p>"
+    )
+
+
 @app.post("/calcular", response_class=HTMLResponse, include_in_schema=False)
 async def calcular_formulario(request: Request):
     campos = parse_qs((await request.body()).decode("utf-8"))
@@ -172,13 +185,125 @@ async def calcular_formulario(request: Request):
         return pagina(f"<h1>Error</h1><p>{escape(detalle)}</p>")
 
     r = calcular_correlacion(datos.variable_x, datos.variable_y, metodo, datos.alfa)
+    return pagina(html_resultado(r))
+
+
+# =====================================
+# MEDICIONES GUARDADAS (formularios HTML + base de datos)
+# =====================================
+
+ERROR_BD = "<h1>Error</h1><p>No se pudo usar la base de datos. Revisa la conexión.</p>"
+
+
+async def leer_form(request: Request):
+    campos = parse_qs((await request.body()).decode("utf-8"))
+    return {k: v[0].strip() for k, v in campos.items()}
+
+
+@app.get("/guardados", response_class=HTMLResponse, include_in_schema=False)
+def pagina_guardados():
+    try:
+        with abrir_cursor() as cursor:
+            cursor.execute("SELECT id, variable_x, variable_y FROM mediciones ORDER BY id")
+            filas = cursor.fetchall()
+    except mysql.connector.Error:
+        logger.exception("No se pudo leer mediciones")
+        return pagina(ERROR_BD)
+
+    if filas:
+        tabla = "<table border='1' cellpadding='4'><tr><th>ID</th><th>X</th><th>Y</th><th></th></tr>"
+        for id_, x, y in filas:
+            tabla += (
+                f"<tr><td>{id_}</td><td>{x}</td><td>{y}</td><td>"
+                "<form action='/guardados/eliminar' method='post'>"
+                f"<input type='hidden' name='id' value='{id_}'>"
+                "<button type='submit'>Eliminar</button></form></td></tr>"
+            )
+        tabla += "</table>"
+    else:
+        tabla = "<p>No hay mediciones guardadas.</p>"
+
     return pagina(
-        "<h1>Resultado</h1>"
-        f"<p>Método: {escape(r['metodo'])}</p>"
-        f"<p>Observaciones (n): {r['n']}</p>"
-        f"<p>Coeficiente: {r['coeficiente']}</p>"
-        f"<p>p-valor: {r['p_valor']}</p>"
-        f"<p>Alfa: {r['alfa']}</p>"
-        f"<p>Significativo: {'Sí' if r['significativo'] else 'No'}</p>"
-        f"<p>Conclusión: {escape(r['conclusion'])}</p>"
+        "<h1>Mediciones guardadas</h1>"
+        "<h2>Agregar medición</h2>"
+        "<form action='/guardados/agregar' method='post'>"
+        "<p><label>variable_x<br><input type='text' name='variable_x'></label></p>"
+        "<p><label>variable_y<br><input type='text' name='variable_y'></label></p>"
+        "<p><button type='submit'>Guardar</button></p></form>"
+        f"<h2>Lista</h2>{tabla}"
+        "<h2>Calcular con las mediciones guardadas</h2>"
+        "<form action='/guardados/calcular' method='post'>"
+        "<p><label>Método<br><select name='metodo'>"
+        "<option value='spearman'>Spearman</option>"
+        "<option value='kendall'>Kendall</option></select></label></p>"
+        "<p><label>Alfa<br><input type='text' name='alfa' value='0.05'></label></p>"
+        "<p><button type='submit'>Calcular</button></p></form>"
     )
+
+
+@app.post("/guardados/agregar", include_in_schema=False)
+async def agregar_formulario(request: Request):
+    campos = await leer_form(request)
+    try:
+        dato = Dato_entrada(
+            variable_x=float(campos.get("variable_x", "")),
+            variable_y=float(campos.get("variable_y", "")),
+        )
+    except ValueError:
+        return pagina("<h1>Error</h1><p>Escribe un número válido en X y en Y (usa punto decimal).</p>")
+    try:
+        with abrir_cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO mediciones (variable_x, variable_y) VALUES (%s, %s)",
+                (dato.variable_x, dato.variable_y),
+            )
+    except mysql.connector.Error:
+        logger.exception("No se pudo guardar la medición")
+        return pagina(ERROR_BD)
+    return RedirectResponse("/guardados", status_code=303)
+
+
+@app.post("/guardados/eliminar", include_in_schema=False)
+async def eliminar_formulario(request: Request):
+    campos = await leer_form(request)
+    try:
+        dato_id = int(campos.get("id", ""))
+        with abrir_cursor() as cursor:
+            cursor.execute("DELETE FROM mediciones WHERE id = %s", (dato_id,))
+    except ValueError:
+        return pagina("<h1>Error</h1><p>ID no válido.</p>")
+    except mysql.connector.Error:
+        logger.exception("No se pudo eliminar la medición")
+        return pagina(ERROR_BD)
+    return RedirectResponse("/guardados", status_code=303)
+
+
+@app.post("/guardados/calcular", response_class=HTMLResponse, include_in_schema=False)
+async def calcular_guardados(request: Request):
+    campos = await leer_form(request)
+    metodo = campos.get("metodo", "spearman")
+    if metodo not in ("spearman", "kendall"):
+        metodo = "spearman"
+    try:
+        with abrir_cursor() as cursor:
+            cursor.execute("SELECT variable_x, variable_y FROM mediciones ORDER BY id")
+            filas = cursor.fetchall()
+    except mysql.connector.Error:
+        logger.exception("No se pudo leer mediciones")
+        return pagina(ERROR_BD)
+
+    try:
+        datos = DatosCorrelacion(
+            variable_x=[f[0] for f in filas],
+            variable_y=[f[1] for f in filas],
+            alfa=float(campos.get("alfa", "0.05") or 0.05),
+        )
+    except ValueError as exc:
+        if hasattr(exc, "errors"):
+            detalle = "; ".join(e["msg"] for e in exc.errors())
+        else:
+            detalle = "El valor de alfa no es válido."
+        return pagina(f"<h1>Error</h1><p>{escape(detalle)}</p>")
+
+    r = calcular_correlacion(datos.variable_x, datos.variable_y, metodo, datos.alfa)
+    return pagina(html_resultado(r))
