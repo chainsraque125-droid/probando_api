@@ -8,11 +8,11 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).with_name(".env"))
 
 DB_CONFIG = {
-    "host": os.getenv("DB_HOST", "127.0.0.1"),
-    "port": int(os.getenv("DB_PORT", "3306")),
+    "host": os.getenv("DB_HOST", "cedar.cloud.layerbase.dev"),
+    "port": int(os.getenv("DB_PORT", "31285")),
     "user": os.getenv("DB_USER", "root"),
-    "password": os.getenv("DB_PASSWORD", ""),
-    "database": os.getenv("DB_NAME", "db_lp2"),
+    "password": os.getenv("DB_PASSWORD", "uNs8ypnrKfMCiRtoSbvnelSr"),
+    "database": os.getenv("DB_NAME", "correlacion1"),
     "connection_timeout": 10,
 }
 
