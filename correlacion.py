@@ -87,4 +87,6 @@ def calcular_correlacion(x, y, metodo, alfa=0.05):
         "coeficiente": round(coeficiente, 6),
         "p_valor": float(f"{p_valor:.6g}"),
         "alfa": alfa,
+        "significativo": significativo,
+        "conclusion": conclusion,
     }
